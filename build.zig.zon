@@ -8,8 +8,8 @@
         // commit of hyper9's main. Bump with
         // zig fetch --save=h9 git+https://github.com/progrium/hyper9#COMMIT
         .h9 = .{
-            .url = "git+https://github.com/progrium/hyper9#cbd5fe1a29667c2eb1f4871360421efbac7342a2",
-            .hash = "h9-0.0.0-jowMOuvbwwCZVdVeauRypyzV83W09_i3B9Gg_Xk4bBCx",
+            .url = "git+https://github.com/progrium/hyper9#ca19aa5ec451cf8c6d206b74b2f757cf42c8bbae",
+            .hash = "h9-0.0.0-jowMOmv0wwDB7ikE0Eqp8NRJGtEyHuhCTwK56NZxPWJr",
         },
     },
     .paths = .{

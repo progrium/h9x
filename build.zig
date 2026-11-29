@@ -127,7 +127,8 @@ pub fn build(b: *std.Build) void {
 
     // The executable containers on real runners (src/exe_test.zig): a
     // stand-in runner built for each container's OS, the Linux one for the
-    // host's architecture so the test can run it.
+    // host's architecture so the test can run it on Linux, and so
+    // integration's pack --target can give it as linux-ARCH elsewhere.
     const exe_test_mod = b.createModule(.{
         .root_source_file = b.path("src/exe_test.zig"),
         .target = target,
@@ -135,11 +136,11 @@ pub fn build(b: *std.Build) void {
     });
     const host_arch = target.result.cpu.arch;
     const fixtures = [_]struct { []const u8, []const u8 }{
-        .{ "fixture_elf", if (os == .linux and (host_arch == .x86_64 or host_arch == .aarch64)) b.fmt("{t}-linux-musl", .{host_arch}) else "x86_64-linux-musl" },
+        .{ "fixture_elf", if (host_arch == .x86_64 or host_arch == .aarch64) b.fmt("{t}-linux-musl", .{host_arch}) else "x86_64-linux-musl" },
         .{ "fixture_macho", "aarch64-macos" },
         .{ "fixture_pe", "x86_64-windows-gnu" },
     };
-    var exe_fixtures: [2]*std.Build.Step.Compile = undefined;
+    var exe_fixtures: [3]*std.Build.Step.Compile = undefined;
     for (fixtures, 0..) |f, i| {
         const fixture = b.addExecutable(.{ .name = f[0], .root_module = b.createModule(.{
             .root_source_file = b.path("src/exe/testdata/runner.zig"),
@@ -148,7 +149,7 @@ pub fn build(b: *std.Build) void {
             .strip = true,
         }) });
         fixture.headerpad_size = macho_headerpad;
-        if (i > 0) exe_fixtures[i - 1] = fixture;
+        exe_fixtures[i] = fixture;
         exe_test_mod.addAnonymousImport(f[0], .{ .root_source_file = fixture.getEmittedBin() });
     }
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = exe_test_mod })).step);
@@ -184,8 +185,9 @@ pub fn build(b: *std.Build) void {
     io_opts.addOptionPath("h9x", signed(b, exe));
     io_opts.addOptionPath("h9", signed(b, h9.artifact("h9")));
     io_opts.addOptionPath("lib_example", signed(b, lib_example));
-    io_opts.addOptionPath("runner_pe", exe_fixtures[1].getEmittedBin());
-    io_opts.addOptionPath("runner_macho", exe_fixtures[0].getEmittedBin());
+    io_opts.addOptionPath("runner_elf", exe_fixtures[0].getEmittedBin());
+    io_opts.addOptionPath("runner_macho", exe_fixtures[1].getEmittedBin());
+    io_opts.addOptionPath("runner_pe", exe_fixtures[2].getEmittedBin());
     io_opts.addOption([]const u8, "work", b.option([]const u8, "integration-dir", "Where the integration tests copy and build examples (default: .zig-cache/integration)") orelse ".zig-cache/integration");
     const integration_mod = b.createModule(.{
         .root_source_file = b.path("tests/integration.zig"),

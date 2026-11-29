@@ -433,23 +433,35 @@ test "pack --exe runs the app on linux-amd64 with nothing else installed [protot
 
 test "pack --target writes each OS's container and the trailer, which --inspect reads [prototype]" {
     // The layers are the host's architecture, so the targets are this
-    // architecture's: Linux and Windows on amd64, Linux and macOS on arm64.
-    // The other OS's runner is a stand-in, given by --runner, as there's
-    // no release yet; its container is what's checked.
+    // architecture's: the host's own, whose runner h9x embeds, and one
+    // other OS's. That one's runner is a stand-in, given by --runner, as
+    // there's no release yet; its container is what's checked.
+    const Os = struct { []const u8, []const u8, []const u8 };
+    const targets: [2]Os = switch (builtin.os.tag) {
+        .linux => switch (builtin.cpu.arch) {
+            .x86_64 => .{ .{ "linux-amd64", "elf", "" }, .{ "windows-amd64", "pe", opts.runner_pe } },
+            .aarch64 => .{ .{ "linux-arm64", "elf", "" }, .{ "macos-arm64", "macho", opts.runner_macho } },
+            else => return error.SkipZigTest,
+        },
+        .macos => if (builtin.cpu.arch == .aarch64)
+            .{ .{ "macos-arm64", "macho", "" }, .{ "linux-arm64", "elf", opts.runner_elf } }
+        else
+            return error.SkipZigTest,
+        .windows => if (builtin.cpu.arch == .x86_64)
+            .{ .{ "windows-amd64", "pe", "" }, .{ "linux-amd64", "elf", opts.runner_elf } }
+        else
+            return error.SkipZigTest,
+        else => return error.SkipZigTest,
+    };
+    const host, const other = targets;
     const out = try built("go-mod");
     const dist = try std.fs.path.join(arena, &.{ std.fs.path.dirname(out).?, "dist" });
     try (try run(&.{ "rm", "-rf", dist }, .{})).ok();
-    const other, const runner, const container = switch (builtin.cpu.arch) {
-        .x86_64 => .{ "windows-amd64", opts.runner_pe, "pe" },
-        .aarch64 => .{ "macos-arm64", opts.runner_macho, "macho" },
-        else => return error.SkipZigTest,
-    };
-    const host = if (builtin.cpu.arch == .x86_64) "linux-amd64" else "linux-arm64";
-    const r = try run(&.{ "h9x", "pack", out, "--target", try std.fmt.allocPrint(arena, "{s},{s}", .{ host, other }), "--runner", try std.fmt.allocPrint(arena, "{s}={s}", .{ other, runner }), "-o", dist }, .{});
+    const r = try run(&.{ "h9x", "pack", out, "--target", try std.fmt.allocPrint(arena, "{s},{s}", .{ host[0], other[0] }), "--runner", try std.fmt.allocPrint(arena, "{s}={s}", .{ other[0], other[2] }), "-o", dist }, .{});
     try r.ok();
     const sums = try Io.Dir.cwd().readFileAlloc(std.testing.io, try std.fs.path.join(arena, &.{ dist, "SHA256SUMS" }), arena, .limited(4096));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, sums, "\n"));
-    for ([_]struct { []const u8, []const u8 }{ .{ host, "elf" }, .{ other, container } }) |t| {
+    for ([_]Os{ host, other }) |t| {
         const ext = if (std.mem.startsWith(u8, t[0], "windows")) ".exe" else "";
         const f = try std.fs.path.join(arena, &.{ dist, try std.fmt.allocPrint(arena, "go-mod-{s}{s}", .{ t[0], ext }) });
         const ins = try run(&.{ "h9x", "pack", "--inspect", f, "--json" }, .{});

@@ -41,12 +41,20 @@ pub const base_packages = [_][]const u8{
 /// What the builder adds, as Railpack's builder image has it: compilers
 /// and the usual headers, which runtimes mise builds from source and
 /// native packages (node-gyp, gems, cgo) need, and jq and git, which
-/// build.sh and the package managers use.
+/// build.sh and the package managers use. OpenSSL's headers are Wolfi's,
+/// 4's (openssl-4.0-dev provides openssl-dev), not 3's as Debian's are:
+/// Wolfi's libpq is built against 4 and its headers need 4's.
 pub const builder_packages = [_][]const u8{
     "jq",          "git",       "curl",      "unzip",       "zip",        "xz",        "zstd",      "rsync",
     "build-base",  "cmake",     "autoconf",  "automake",    "libtool",    "pkgconf",   "perl",      "openssl-dev",
     "zlib-dev",    "bzip2-dev", "xz-dev",    "zstd-dev",    "readline-dev", "sqlite-dev", "ncurses-dev", "libxml2-dev",
     "icu-dev",     "libffi-dev", "yaml-dev", "gmp-dev",
+    // Railpack's builder has the database clients' and image libraries'
+    // headers too, which gems such as pg and mysql2 build against, and a
+    // Python 3 (Debian's, through Mercurial), which node-gyp needs and uv
+    // finds when the plan's own Python doesn't meet requires-python.
+    "postgresql-dev", "mariadb-connector-c-dev", "libjpeg-turbo-dev", "libpng-dev", "tiff-dev",
+    "python-3",
 };
 
 /// A download pinned by its sha256.
@@ -391,11 +399,13 @@ pub fn guestDir(e: Env) ![]const u8 {
 
 // ---------------------------------------------------------------- roots
 
-/// A root's key: the architecture, the repository, Alpine's version, and
-/// the packages, in order.
+/// A root's key: the architecture, the repository, Alpine's version,
+/// roots.sh, which makes it, and the packages, in order.
 pub fn rootKey(arena: std.mem.Allocator, arch: types.Arch, packages: []const []const u8) ![]const u8 {
     var w: Io.Writer.Allocating = .init(arena);
-    try w.writer.print("root {s} {s} {s}", .{ arch.linuxName(), wolfi_repo, alpine_version });
+    var d: [Sha256.digest_length]u8 = undefined;
+    Sha256.hash(embedded.roots_sh, &d, .{});
+    try w.writer.print("root {s} {s} {s} {x}", .{ arch.linuxName(), wolfi_repo, alpine_version, &d });
     for (packages) |p| try w.writer.print(" {s}", .{p});
     return shortHash(arena, w.written());
 }

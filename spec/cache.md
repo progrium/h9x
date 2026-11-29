@@ -11,7 +11,7 @@ Each kind of entry has a directory, and each entry is a file or directory in it.
 | `bootstrap/` | Alpine's minirootfs, whose `apk` makes the other roots, and Wolfi's signing key | Alpine's version and the architecture |
 | `dl/` | Downloads kept as they came: the minirootfs and Railpack's release archive | Their names and versions |
 | `tools/` | Railpack, and the mise binary it pins | Their versions |
-| `roots/` | The base and builder roots, `base-KEY` and `builder-KEY` | The architecture, the Wolfi repository, and the package set |
+| `roots/` | The base and builder roots, `base-KEY` and `builder-KEY` | The architecture, the Wolfi repository, `roots.sh`, and the package set |
 | `runtimes/` | Runtime layers that apps share | The builder root, `build.sh`, and the plan's runtime steps |
 | `sources/` | Git and tarball sources, and the file lists of directory sources (below) | |
 | `builds/` | The output directories of remote sources' builds | The source's hash and the plan |

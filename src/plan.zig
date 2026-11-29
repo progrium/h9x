@@ -133,6 +133,38 @@ pub fn read(arena: std.mem.Allocator, io: std.Io, in: Input) ReadError!types.Pla
     return p;
 }
 
+/// A step that starts from an image other than Railpack's own builder and
+/// runtime images, which h9x's roots stand in for: its name and the image.
+/// Railpack's PHP plans start from FrankenPHP's image and install Debian
+/// packages onto it with apt-get, which h9x can't do.
+pub const ForeignImage = struct { step: []const u8, image: []const u8 };
+
+pub fn foreignImage(arena: std.mem.Allocator, plan_json: []const u8) ?ForeignImage {
+    const root = std.json.parseFromSliceLeaky(Value, arena, plan_json, json_options) catch return null;
+    if (root != .object) return null;
+    for (array(root.object.get("steps"))) |s| for (array(field(s, "inputs"))) |i| {
+        const img = string(field(i, "image")) orelse continue;
+        if (std.mem.startsWith(u8, img, "ghcr.io/railwayapp/railpack-")) continue;
+        return .{ .step = string(field(s, "name")) orelse "", .image = img };
+    };
+    return null;
+}
+
+test foreignImage {
+    var a: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer a.deinit();
+    const php =
+        \\{"steps":[{"name":"packages:image","inputs":[{"image":"dunglas/frankenphp:php8.4.28-trixie"}]},{"name":"build","inputs":[{"step":"packages:image"}]}]}
+    ;
+    const f = foreignImage(a.allocator(), php).?;
+    try std.testing.expectEqualStrings("packages:image", f.step);
+    try std.testing.expectEqualStrings("dunglas/frankenphp:php8.4.28-trixie", f.image);
+    const node =
+        \\{"steps":[{"name":"packages:mise","inputs":[{"image":"ghcr.io/railwayapp/railpack-builder:mise-2026.10.14"}]}]}
+    ;
+    try std.testing.expectEqual(@as(?ForeignImage, null), foreignImage(a.allocator(), node));
+}
+
 /// The plan's key: the architecture, the source's content hash, Railpack's
 /// version, and h9x's, so a new Railpack or h9x plans again.
 pub fn key(arena: std.mem.Allocator, arch: types.Arch, source_hash: []const u8, railpack_version: []const u8, h9x_version: []const u8) error{OutOfMemory}![]const u8 {

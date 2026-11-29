@@ -46,7 +46,7 @@ SOURCE may also be a build's output directory, one with an `artifact.json`, whic
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, or the program `run` or `shell` ran exited with an empty status |
-| 1 | A build step failed, or Railpack made no steps; `pack --inspect` found no pack or one that doesn't check out |
+| 1 | A build step failed, Railpack made no steps, or its plan starts a step from an image other than its builder and runtime images (its PHP plans start from FrankenPHP's), which h9x can't build on; `pack --inspect` found no pack or one that doesn't check out |
 | 2 | A usage, config, or policy error, such as a widening flag |
 | 124 | A timeout, as h9's |
 | 125 | Setup failed: a download, a root, or a machine h9 couldn't start |
@@ -130,7 +130,7 @@ From strongest to weakest: flags, then `H9X_*` variables, then the source's `h9x
 | `H9X_BASE_PACKAGES`, `H9X_BUILD_PACKAGES` | `roots.base` and `roots.build`, space-separated |
 | `H9X_REPLAN=1` | `--replan` |
 | `H9X_RAILPACK` | A Railpack binary to plan with instead of the pinned release |
-| `H9X_RUBY_COMPILE=1` | Build Ruby from source rather than mise's precompiled builds |
+| `H9X_RUBY_COMPILE=1` | Build Ruby from source rather than mise's precompiled builds (jdx/ruby's, fetched by h9x itself for a version mise doesn't find there) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Used for h9x's downloads, and `HTTPS_PROXY` is passed into build machines, whose allowlist then includes it |
 | `SSL_CERT_FILE` | A CA bundle, copied into the cache, passed into machines as `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `GIT_SSL_CAINFO`, and mounted read-only over the root's `/etc/ssl/certs` for programs that ignore those (mise, as Railpack runs it) |
 | `MISE_GITHUB_ATTESTATIONS`, `MISE_AQUA_COSIGN`, `MISE_AQUA_SLSA`, `MISE_AQUA_MINISIGN`, `MISE_AQUA_GITHUB_ATTESTATIONS` | Passed to build machines when set |

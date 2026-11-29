@@ -199,6 +199,10 @@ pub fn finish(pr: Prepared) !Result {
     const env = pr.env;
     const p = pr.plan;
     const out_dir = pr.out;
+    if (plan.foreignImage(a, p.json)) |f| {
+        ctx.events.log("step {s} starts from the image {s}, and h9x builds only on its own roots, for Railpack's builder and runtime images", .{ f.step, f.image });
+        return error.UnsupportedPlan;
+    }
     const base = try roots.make(env, pr.boot, .base, try roots.packagesFor(env, .base, try wolfi.names(a, p.apt_runtime)));
 
     ctx.events.emit(.{ .phase = .{ .phase = .build, .state = .start } });

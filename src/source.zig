@@ -22,6 +22,7 @@
 //! policies (W1), `fetchOptions` turns it into machine options itself.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const h9 = @import("h9");
 const types = @import("types.zig");
 const cli = @import("cli.zig");
@@ -250,7 +251,8 @@ pub fn hashDir(
     var buf: [64 << 10]u8 = undefined;
 
     while (try w.next(io)) |e| {
-        const rel = try arena.dupe(u8, e.path);
+        // With `/` on every host, so the hash and the excludes are the same.
+        const rel = try fmode.slashes(arena, try arena.dupe(u8, e.path));
         if (excluded(rel, exclude)) continue;
         switch (e.kind) {
             .directory => try w.enter(io, e),
@@ -857,7 +859,7 @@ test hashDir {
     // A stale index entry with a matching size and mtime is believed: the
     // point of the index. Its mtime is set old, so it's kept.
     const old: Io.Timestamp = .{ .nanoseconds = 1_000_000 * std.time.ns_per_s };
-    try tmp.dir.setTimestamps(io, "app/package.json", .{ .modify_timestamp = .{ .new = old } });
+    try fmode.setTimestamps(io, tmp.dir, "app/package.json", .{ .modify_timestamp = .{ .new = old } });
     const h4 = try hashDir(std.testing.allocator, io, app, index, &.{"app.h9"});
     var fake: std.ArrayList(u8) = .empty;
     try fake.print(ar, "2 {d} {s} package.json\n", .{ old.nanoseconds, repeat("f", 64) });

@@ -352,7 +352,7 @@ pub fn extract(gpa: Allocator, io: Io, file: Io.File, p: Opened, dest: Io.Dir) !
     while (i > 0) {
         i -= 1;
         const d = dirs.items[i];
-        dest.setFilePermissions(io, d.path, fmode.from(@intCast(d.mode & 0o777)), .{}) catch {};
+        fmode.setAt(io, dest, d.path, @intCast(d.mode & 0o777)) catch {};
     }
 }
 
@@ -419,7 +419,7 @@ fn mkfile(dir: Io.Dir, path: []const u8, data: []const u8, mode: std.posix.mode_
     const io = testing.io;
     if (std.fs.path.dirname(path)) |d| try dir.createDirPath(io, d);
     try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = fmode.from(mode) } });
-    try dir.setFilePermissions(io, path, fmode.from(mode), .{});
+    try fmode.setAt(io, dir, path, mode);
 }
 
 /// A hand-made build: a base root, a deps layer, and an app layer whiting
@@ -552,7 +552,9 @@ test "extract writes the tree" {
 
     try testing.expectEqualStrings("#!/bin/sh\necho hello\n", try out.readFileAlloc(io, "bin/hello", arena, .unlimited));
     const st = try out.statFile(io, "bin/hello", .{});
-    try testing.expectEqual(@as(u32, 0o755), @as(u32, @intCast(fmode.of(st.permissions) & 0o777)));
+    // The mode as packed, where the host keeps one; on Windows what h9
+    // shows a guest.
+    try testing.expectEqual(@as(u32, if (fmode.kept) 0o755 else 0o700), @as(u32, @intCast(fmode.of(st.permissions) & 0o777)));
     var lbuf: [64]u8 = undefined;
     try testing.expectEqualStrings("hello", lbuf[0..try out.readLink(io, "bin/hi", &lbuf)]);
     try testing.expectError(error.FileNotFound, out.statFile(io, "etc/motd", .{}));
@@ -576,7 +578,7 @@ test "runPolicy resolves mounts and only narrows" {
     const p = try runPolicy(arena, pj, .{ .root = "/c/packs/x", .cwd = "/home/me/proj", .net = "none" }, &diag);
     try testing.expectEqualStrings("#L", p.mounts[0].dst);
     try testing.expectEqualStrings("/c/packs/x", p.mounts[0].src);
-    try testing.expectEqualStrings("/home/me/proj", p.mounts[1].src);
+    try testing.expectEqualStrings("/home/me/proj", try fmode.slashes(arena, p.mounts[1].src));
     try testing.expectEqualStrings("/work", p.mounts[1].dst);
     try testing.expectEqual(types.Net.disable, p.net);
     try testing.expectEqual(@as(?u64, 1 << 30), p.memory);

@@ -7,6 +7,7 @@
 //! Owned by W8.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -183,7 +184,7 @@ fn checkDigest(bytes: []const u8, want_hex: []const u8) bool {
 }
 
 fn touch(io: Io, dir: Io.Dir, name: []const u8) void {
-    dir.setTimestamps(io, name, .{ .modify_timestamp = .now }) catch {};
+    fmode.setTimestamps(io, dir, name, .{ .modify_timestamp = .now }) catch {};
 }
 
 // ---------------------------------------------------------------- tests

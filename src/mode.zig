@@ -37,3 +37,67 @@ pub fn of(p: Permissions) u32 {
     }
     return @intCast(p.toMode());
 }
+
+/// Sets the mode of `sub_path` under `dir`. Nothing on Windows, which
+/// keeps no mode, and where zig 0.17.1's `Dir.setFilePermissions` panics.
+pub fn setAt(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, mode: u32) !void {
+    if (!kept) return;
+    try dir.setFilePermissions(io, sub_path, .fromMode(@intCast(mode)), .{});
+}
+
+/// Sets the mode of the open file or directory `f`, either an `Io.File`
+/// or an `Io.Dir`. Nothing on Windows, as `setAt`: zig 0.17.1's
+/// `Dir.setPermissions` panics there too.
+pub fn setOn(io: std.Io, f: anytype, mode: u32) !void {
+    if (!kept) return;
+    try f.setPermissions(io, .fromMode(@intCast(mode)));
+}
+
+/// `Dir.setTimestamps`, which zig 0.17.1 doesn't implement on Windows (it
+/// panics): there, `sub_path`, a file or a directory, is opened to write
+/// its attributes and its handle's timestamps are set.
+pub fn setTimestamps(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, options: std.Io.Dir.SetTimestampsOptions) !void {
+    if (kept) return dir.setTimestamps(io, sub_path, options);
+    const w = std.os.windows;
+    const path_w = try std.Io.Threaded.sliceToPrefixedFileW(dir.handle, sub_path, .{});
+    const name = path_w.span();
+    const attr: w.OBJECT.ATTRIBUTES = .{
+        .RootDirectory = if (std.fs.path.isAbsoluteWindowsWtf16(name)) null else dir.handle,
+        .ObjectName = @constCast(&w.UNICODE_STRING.init(name)),
+    };
+    var handle: w.HANDLE = undefined;
+    var iosb: w.IO_STATUS_BLOCK = undefined;
+    switch (w.ntdll.NtCreateFile(
+        &handle,
+        .{ .SPECIFIC = .{ .FILE = .{ .WRITE_ATTRIBUTES = true } }, .STANDARD = .{ .SYNCHRONIZE = true } },
+        &attr,
+        &iosb,
+        null,
+        .{ .NORMAL = true },
+        .VALID_FLAGS,
+        .OPEN,
+        // Backup intent opens a directory as well as a file.
+        .{ .IO = .SYNCHRONOUS_NONALERT, .OPEN_FOR_BACKUP_INTENT = true, .OPEN_REPARSE_POINT = !options.follow_symlinks },
+        null,
+        0,
+    )) {
+        .SUCCESS => {},
+        .OBJECT_NAME_NOT_FOUND, .OBJECT_PATH_NOT_FOUND => return error.FileNotFound,
+        .ACCESS_DENIED => return error.AccessDenied,
+        else => return error.Unexpected,
+    }
+    defer w.CloseHandle(handle);
+    const f: std.Io.File = .{ .handle = handle, .flags = .{ .nonblocking = false } };
+    try f.setTimestamps(io, .{ .access_timestamp = options.access_timestamp, .modify_timestamp = options.modify_timestamp });
+}
+
+/// `p` with `/` between its parts: as it is on POSIX, and with each `\`
+/// made a `/` on Windows, where `Dir.walk` and `fs.path.join` use `\`.
+/// For a path that names a file in a hash or matches an exclude, which
+/// mustn't depend on the host.
+pub fn slashes(arena: std.mem.Allocator, p: []const u8) error{OutOfMemory}![]const u8 {
+    if (builtin.os.tag != .windows or std.mem.indexOfScalar(u8, p, '\\') == null) return p;
+    const out = try arena.dupe(u8, p);
+    std.mem.replaceScalar(u8, out, '\\', '/');
+    return out;
+}

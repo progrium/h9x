@@ -15,6 +15,7 @@
 //! rebuilds only the app layer.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const build_options = @import("build_options");
 const types = @import("types.zig");
 const events = @import("events.zig");
@@ -506,7 +507,8 @@ fn copyTree(a: std.mem.Allocator, io: Io, from: []const u8, to: []const u8, o: C
     while (try w.next(io)) |ent| {
         if (o.skip_whiteouts and std.mem.startsWith(u8, ent.basename, ".wh.")) continue;
         if (o.exclude.len > 0) {
-            const gp = try std.fs.path.join(a, &.{ o.guest_path, ent.path });
+            // A guest path, with `/` on every host, to match the excludes.
+            const gp = try fmode.slashes(a, try std.fs.path.join(a, &.{ o.guest_path, ent.path }));
             var skip = false;
             for (o.exclude) |x| if (std.mem.eql(u8, gp, x) or under(gp, x)) {
                 skip = true;

@@ -8,3 +8,4 @@ pub const policy = @import("policy.zig");
 pub const pack = @import("pack.zig");
 pub const index = @import("index.zig");
 pub const trailer = @import("exe/trailer.zig");
+pub const mode = @import("mode.zig");

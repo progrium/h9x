@@ -32,6 +32,7 @@
 //! examples, captured by testdata/plans/capture.sh.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const types = @import("types.zig");
 const machine = @import("machine.zig");
 const wolfi = @import("wolfi.zig");
@@ -430,7 +431,9 @@ const Hasher = struct {
         for (try glob(h.arena, h.io, h.src, word)) |f| {
             if (!inside(f)) continue;
             const st = h.src.statFile(h.io, f, .{ .follow_symlinks = false }) catch |e| switch (e) {
-                error.FileNotFound, error.NotDir => continue,
+                // A word that can't be a name on this host (`|` or `>` on
+                // Windows) names no file, as one that isn't there.
+                error.FileNotFound, error.NotDir, error.BadPathName => continue,
                 else => |x| return x,
             };
             switch (st.kind) {
@@ -443,8 +446,10 @@ const Hasher = struct {
                     const prefix = std.mem.trimEnd(u8, f, "/");
                     while (try walk.next(h.io)) |e| {
                         if (e.kind != .file) continue;
-                        const path = try std.fmt.allocPrint(h.arena, "{s}/{s}", .{ if (prefix.len == 0) f else prefix, e.path });
-                        const sub = try std.fmt.allocPrint(h.arena, "{s}/{s}", .{ f, e.path });
+                        // With `/` on every host, as plan.sh hashed it.
+                        const rel = try fmode.slashes(h.arena, e.path);
+                        const path = try std.fmt.allocPrint(h.arena, "{s}/{s}", .{ if (prefix.len == 0) f else prefix, rel });
+                        const sub = try std.fmt.allocPrint(h.arena, "{s}/{s}", .{ f, rel });
                         try h.add(&lines, path, sub);
                     }
                 },

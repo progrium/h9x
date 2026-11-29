@@ -511,7 +511,7 @@ test "a layer is written sorted, with whiteouts kept" {
     try mkfile(tmp.dir, "b/.wh.gone", "");
     try tmp.dir.symLink(io, "a.txt", "link", .{});
     var b = try tmp.dir.openDir(io, "b", .{ .iterate = true });
-    try b.setPermissions(io, fmode.from(0o750));
+    try fmode.setOn(io, b, 0o750);
     b.close(io);
 
     var out: Io.Writer.Allocating = .init(testing.allocator);
@@ -521,12 +521,21 @@ test "a layer is written sorted, with whiteouts kept" {
 
     const got = try listing(testing.allocator, out.written());
     defer testing.allocator.free(got);
-    try testing.expectEqualStrings(
+    // Windows keeps no mode, and a file there reads as h9 shows it a guest.
+    try testing.expectEqualStrings(if (fmode.kept)
         \\file 644 a.txt [hello]
         \\directory 750 b/
         \\file 644 b/.wh.gone []
         \\file 644 b/a [a]
         \\file 644 b/z [z]
+        \\sym_link 777 link -> a.txt
+        \\
+    else
+        \\file 700 a.txt [hello]
+        \\directory 700 b/
+        \\file 700 b/.wh.gone []
+        \\file 700 b/a [a]
+        \\file 700 b/z [z]
         \\sym_link 777 link -> a.txt
         \\
     , got);
@@ -547,8 +556,8 @@ test "the same tree makes the same bytes" {
     defer x.close(io);
     var y = try tmp.dir.openDir(io, "y", .{ .iterate = true });
     defer y.close(io);
-    try x.setPermissions(io, fmode.from(0o755));
-    try y.setPermissions(io, fmode.from(0o755));
+    try fmode.setOn(io, x, 0o755);
+    try fmode.setOn(io, y, 0o755);
 
     var a: Io.Writer.Allocating = .init(testing.allocator);
     defer a.deinit();

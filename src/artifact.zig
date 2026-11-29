@@ -6,6 +6,7 @@
 //! `write` is the build's.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const types = @import("types.zig");
 
 pub const json_file = "artifact.json";
@@ -132,7 +133,7 @@ test parse {
         \\ "env":["PATH=/bin"],"start":"node server.js","cwd":"/app","later":true}
     );
     try std.testing.expectEqual(types.LayerName.app, art.layers[1].name);
-    try std.testing.expectEqualStrings("/c/runtimes/r", try resolvePath(a.allocator(), "/o", "/c", art.layers[0].path));
-    try std.testing.expectEqualStrings("/o/layers/app", try resolvePath(a.allocator(), "/o", "/c", art.layers[1].path));
+    try std.testing.expectEqualStrings("/c/runtimes/r", try fmode.slashes(a.allocator(), try resolvePath(a.allocator(), "/o", "/c", art.layers[0].path)));
+    try std.testing.expectEqualStrings("/o/layers/app", try fmode.slashes(a.allocator(), try resolvePath(a.allocator(), "/o", "/c", art.layers[1].path)));
     try std.testing.expectError(error.UnsupportedVersion, parse(a.allocator(), "{\"version\":2,\"arch\":\"amd64\",\"base\":{\"path\":\"\",\"packages\":[]},\"layers\":[],\"env\":[],\"start\":null}"));
 }

@@ -1,0 +1,4 @@
+# Check out every file as committed. guest/*.sh is embedded and run on
+# Linux, and the testdata fixtures are compared byte for byte, so Git for
+# Windows' default core.autocrlf mustn't make their LFs CRLFs.
+* -text

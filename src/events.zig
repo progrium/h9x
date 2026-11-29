@@ -47,6 +47,8 @@ pub const FailedError = error{
     StepFailed,
     /// Railpack made no build steps.
     NoSteps,
+    /// Railpack's plan starts from an image h9x can't build on (PHP's).
+    UnsupportedPlan,
 };
 
 /// Errors that are exit 124, as h9's.

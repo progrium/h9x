@@ -151,6 +151,38 @@ prebuilt_erlang() {
 	rm -rf "$d"
 }
 
+# Ruby from jdx/ruby, mise's precompiled builds, when mise can't find the
+# version there itself: it looks only through the repository's 100 latest
+# releases, which new builds of other versions have pushed older ones out
+# of (3.3.0 is there, but mise reports "no precompiled ruby found"). It goes
+# where mise would install it, checked against the release's digest, so
+# mise install takes it as installed. A version jdx/ruby doesn't have
+# either is left to mise, which fails as before, unless H9X_RUBY_COMPILE=1.
+prebuilt_ruby() {
+	[ "${H9X_RUBY_COMPILE:-}" = 1 ] && return 0
+	v=$(cd /app && mise ls --json ruby 2>/dev/null | jq -r '[.[] | select(.installed | not) | .version][0] // empty')
+	[ -n "$v" ] || return 0
+	mise ls-remote ruby 2>/dev/null | grep -qx "$v" && return 0
+	case $(uname -m) in x86_64) a=x86_64_linux ;; aarch64) a=arm64_linux ;; *) return 0 ;; esac
+	f=ruby-$v.$a.tar.gz
+	sum=
+	for api in https://api.github.com/repos/jdx/ruby/releases/tags https://mise-versions.jdx.dev/api/github/repos/jdx/ruby/releases; do
+		sum=$(curl -fsSL "$api/$v" 2>/dev/null | jq -r --arg f "$f" '.assets[]? | select(.name == $f) | .digest // empty' | sed -n 's/^sha256://p')
+		[ -n "$sum" ] && break
+	done
+	[ -n "$sum" ] || return 0
+	log "  ruby $v from jdx/ruby"
+	d=/mise/installs/ruby/$v x=$(mktemp -d)
+	if curl -fsSL "https://github.com/jdx/ruby/releases/download/$v/$f" -o "$x/$f" &&
+		echo "$sum  $x/$f" | sha256sum -c - >/dev/null &&
+		mkdir -p "$d" && tar -xzf "$x/$f" -C "$d" --strip-components=1; then
+		rm -rf "$x"
+		return 0
+	fi
+	log "  no prebuilt ruby $v; mise installs it"
+	rm -rf "$x" "$d"
+}
+
 mkdir -p /app
 while read -r i l name; do
 	case $layer:$l in
@@ -208,7 +240,7 @@ EOF
 			if echo "$c" | jq -e 'has("cmd")' >/dev/null; then
 				cmd=$(echo "$c" | jq -r .cmd)
 				log "  $(echo "$c" | jq -r '.customName // .cmd')"
-				case $cmd in "mise install"*) prebuilt_erlang ;; esac
+				case $cmd in "mise install"*) prebuilt_erlang; prebuilt_ruby ;; esac
 				(cd /app && sh -c "$cmd") </dev/null
 			elif echo "$c" | jq -e 'has("image")' >/dev/null; then
 				log "  skipping a copy from $(echo "$c" | jq -r .image): h9x doesn't fetch images"

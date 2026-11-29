@@ -51,6 +51,16 @@ done
 apk add --no-scripts $pkgs | grep -v '^(' || true
 # shellcheck disable=SC2086
 apk info -e $pkgs >/dev/null || { echo "roots.sh: some packages didn't install" >&2; exit 1; }
+# Wolfi's openssl.cnf starts with ".pragma includedir:/etc/ssl", which
+# OpenSSL 1.1 can't parse, and a program with its own 1.1 (Tailwind's
+# standalone binary, an old Node) then won't start: "OpenSSL configuration
+# error ... missing equal sign". Debian's has no pragma.
+# The pragma only makes relative includes relative to /etc/ssl, so make
+# them absolute instead: the same config to OpenSSL 3 and 4.
+c=$r/etc/ssl/openssl.cnf
+if [ -f "$c" ] && grep -q '^\.pragma' "$c"; then
+	sed -e '/^\.pragma /d' -e 's|^\.include \([^/]\)|.include /etc/ssl/\1|' "$c" >"$c.new" && mv "$c.new" "$c"
+fi
 # shadow files are 0640 root: the guest can't read them, and nothing needs them.
 rm -f "$r/etc/shadow" "$r/etc/gshadow"
 echo "$pkgs" >"$r/etc/h9x-packages"

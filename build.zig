@@ -177,10 +177,13 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "h9x", .module = lib }},
     }) });
     macos(b, lib_example, os);
+    // The cases run these programs as built, from the cache, not the
+    // installed (signed) copies, so on a Mac each is signed here too:
+    // unsigned, every machine fails with HypervisorUnavailable.
     const io_opts = b.addOptions();
-    io_opts.addOptionPath("h9x", exe.getEmittedBin());
-    io_opts.addOptionPath("h9", h9.artifact("h9").getEmittedBin());
-    io_opts.addOptionPath("lib_example", lib_example.getEmittedBin());
+    io_opts.addOptionPath("h9x", signed(b, exe));
+    io_opts.addOptionPath("h9", signed(b, h9.artifact("h9")));
+    io_opts.addOptionPath("lib_example", signed(b, lib_example));
     io_opts.addOptionPath("runner_pe", exe_fixtures[1].getEmittedBin());
     io_opts.addOptionPath("runner_macho", exe_fixtures[0].getEmittedBin());
     io_opts.addOption([]const u8, "work", b.option([]const u8, "integration-dir", "Where the integration tests copy and build examples (default: .zig-cache/integration)") orelse ".zig-cache/integration");
@@ -215,6 +218,22 @@ pub fn build(b: *std.Build) void {
     const design_tests = b.addRunArtifact(b.addTest(.{ .root_module = design_tool.root_module }));
     design_tests.setCwd(b.path("."));
     test_step.dependOn(&design_tests.step);
+}
+
+/// A program's binary with the hypervisor entitlement, for running it from
+/// the build on a Mac: a signed copy, as signing in place would change the
+/// cached artifact. Elsewhere, the binary as built.
+fn signed(b: *std.Build, c: *std.Build.Step.Compile) std.Build.LazyPath {
+    if (c.rootModuleTarget().os.tag != .macos or b.graph.host.result.os.tag != .macos) return c.getEmittedBin();
+    // codesign says "replacing existing signature" on stderr (the linker
+    // signs ad hoc), which fails the step, so its output is kept for when
+    // it fails.
+    const sign = b.addSystemCommand(&.{ "sh", "-c",
+        \\cp "$1" "$3" && out=$(codesign --force --sign - --entitlements "$2" "$3" 2>&1) || { echo "$out" >&2; exit 1; }
+    , "sh" });
+    sign.addFileArg(c.getEmittedBin());
+    sign.addFileArg(b.path("h9x.entitlements"));
+    return sign.addOutputFileArg(c.out_filename);
 }
 
 /// Room after a Mach-O runner's load commands for the two pack adds.

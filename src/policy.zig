@@ -761,9 +761,27 @@ pub fn compile(arena: std.mem.Allocator, p: Policy, diag: *Diag) CompileError!h9
             .memory = p.memory,
             .pids = p.pids,
             .timeout_ns = p.timeout_ns,
+            .cpus = cpusFor(p.memory),
         },
         .stdio = undefined,
     };
+}
+
+/// The vCPUs a machine with `memory` gets: one per 512 MiB, and no more
+/// than the host has. A guest sizes its worker pools by the CPUs it sees
+/// (Metro, Next.js, Jest, and make -j$(nproc)), and on a 96-core host a
+/// 4 GiB build machine with a worker per CPU runs out of memory.
+pub fn cpusFor(memory: ?u64) ?u32 {
+    const m = memory orelse return null;
+    const host: u64 = std.Thread.getCpuCount() catch return null;
+    return @intCast(@max(1, @min(host, m / (512 << 20))));
+}
+
+test cpusFor {
+    try t.expectEqual(@as(?u32, null), cpusFor(null));
+    const host: u32 = @intCast(try std.Thread.getCpuCount());
+    try t.expectEqual(@as(?u32, @min(host, 8)), cpusFor(4 << 30));
+    try t.expectEqual(@as(?u32, 1), cpusFor(256 << 20));
 }
 
 /// The argv to run for `p`: `argv`, or the policy's `run` if `argv` is

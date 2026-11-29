@@ -49,6 +49,6 @@ Sizes count every file below the entry, without following symlinks. An entry tha
 
 Removes every entry that hasn't been used in 30 days, or in the `--unused` duration given (`12h`, `7d`, `90d`), and says what it removed and how much space that freed. `--dry-run` says what it would remove, and removes nothing.
 
-A base root or runtime layer that a build in `builds/` still names, in its `artifact.json`, is kept whatever its age. Builds are pruned first, so a root or runtime that only an old build names goes along with that build. An output directory outside the cache, such as `./app.h9`, isn't known to the cache, so the roots and runtimes it names are kept only while builds keep touching them.
+A base root or runtime layer that a build in `builds/` still names, in its `artifact.json`, is kept whatever its age. Builds are pruned first, so a root or runtime that only an old build names goes along with that build. An output directory outside the cache, such as `./app.h9`, isn't known to the cache, so the roots and runtimes it names are kept only while builds keep touching them. Once they're gone, `run`, `pack`, and `export` on that directory fail with exit 125, naming what's missing, and building it again makes them again. The same goes for an output directory built with another cache (`H9X_CACHE` or `XDG_CACHE_HOME` set otherwise).
 
 Entries that guests made read-only, such as Go's module cache in a layer, are made writable before they're removed.

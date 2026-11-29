@@ -233,13 +233,22 @@ fn wanted(name: []const u8) !bool {
     return false;
 }
 
-/// A built copy of an example, made once per run of the tests.
+/// The examples `built` has built in this run of the tests.
+var built_now: std.StringHashMapUnmanaged(void) = .empty;
+
+/// A built copy of an example, made once per run of the tests. One left in
+/// the work directory by an earlier run isn't used: it may name roots in
+/// another cache (H9X_CACHE, XDG_CACHE_HOME), as a run for each backend
+/// does, or ones a prune removed.
 fn built(name: []const u8) ![]const u8 {
     const src = try std.fs.path.join(arena, &.{ work(), "cases", "built", name });
     const out = try std.fmt.allocPrint(arena, "{s}.h9", .{src});
-    if (Io.Dir.cwd().access(std.testing.io, try std.fs.path.join(arena, &.{ out, "artifact.json" }), .{})) |_| return out else |_| {}
+    if (built_now.contains(name)) {
+        if (Io.Dir.cwd().access(std.testing.io, try std.fs.path.join(arena, &.{ out, "artifact.json" }), .{})) |_| return out else |_| {}
+    }
     _ = try copy(name, "built");
     try (try run(&.{ "h9x", "build", src, "-o", out }, .{})).ok();
+    try built_now.put(arena, try arena.dupe(u8, name), {});
     return out;
 }
 
@@ -394,6 +403,16 @@ test "--json emits one event per line, ending in result [prototype]" {
     try std.testing.expectEqual(@as(u8, 2), bad.code);
     const bevs = try events(bad.stderr);
     try std.testing.expectEqualStrings("result", str(bevs[bevs.len - 1], "event"));
+}
+
+test "a build whose base root isn't in the cache says so, exit 125 [prototype]" {
+    const out = try built("go-mod");
+    // Another cache, as a prune or another H9X_CACHE leaves it: empty.
+    const other = try std.fs.path.join(arena, &.{ work(), "cases", "empty-cache" });
+    _ = try run(&.{ "rm", "-rf", other }, .{});
+    const r = try run(&.{ "h9x", "run", out }, .{ .env = &.{.{ "H9X_CACHE", other }} });
+    try std.testing.expectEqual(@as(u8, 125), r.code);
+    if (std.mem.indexOf(u8, r.stderr, "isn't in the cache") == null) return failed(r, "isn't in the cache");
 }
 
 test "pack writes the same tar twice, and h9 --archive runs it [prototype]" {

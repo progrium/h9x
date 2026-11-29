@@ -435,11 +435,14 @@ pub fn make(e: Env, boot: Bootstrap, kind: types.Root.Kind, packages: []const []
     } else |_| {}
 
     ctx.events.emit(.{ .root = .{ .root = kind, .key = key, .state = .building } });
-    const tmp = try e.path(.roots, try std.fmt.allocPrint(a, ".{s}.tmp", .{name}));
-    const work = try e.path(.roots, try std.fmt.allocPrint(a, ".work-{s}", .{name}));
-    cache.removeTree(io, tmp) catch {};
-    cache.removeTree(io, work) catch {};
+    // Names of its own, since another build may be making the same root:
+    // two apks installing into one directory leave neither a root.
+    var nonce: [4]u8 = undefined;
+    io.random(&nonce);
+    const tmp = try e.path(.roots, try std.fmt.allocPrint(a, ".{s}.tmp-{x}", .{ name, nonce }));
+    const work = try e.path(.roots, try std.fmt.allocPrint(a, ".work-{s}-{x}", .{ name, nonce }));
     try cwd.createDirPath(io, tmp);
+    errdefer cache.removeTree(io, tmp) catch {};
     try cwd.createDirPath(io, work);
     defer cache.removeTree(io, work) catch {};
     try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(a, &.{ work, "roots.sh" }), .data = embedded.roots_sh });
@@ -495,8 +498,13 @@ pub fn make(e: Env, boot: Bootstrap, kind: types.Root.Kind, packages: []const []
     // trees: stack members rooted below the top need their parent.
     for ([_][]const u8{ "app", "h9x/src", "h9x/tools", "h9x/guest", "h9x/railpack", "h9x/ca" }) |d|
         try cwd.createDirPath(io, try std.fs.path.join(a, &.{ tmp, d }));
-    cache.removeTree(io, dir) catch {};
-    try Dir.rename(cwd, tmp, cwd, dir, io);
+    // Another build may have made it meanwhile; either is the same.
+    if (cwd.access(io, try std.fs.path.join(a, &.{ dir, "usr" }), .{})) |_| {
+        cache.removeTree(io, tmp) catch {};
+    } else |_| {
+        cache.removeTree(io, dir) catch {};
+        try Dir.rename(cwd, tmp, cwd, dir, io);
+    }
     ctx.events.emit(.{ .root = .{ .root = kind, .key = key, .state = .done } });
     return root;
 }

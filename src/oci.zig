@@ -25,6 +25,7 @@
 //! Owned by W3; `h9x export`'s wiring (cmd/export.zig) is W9's.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -376,7 +377,7 @@ const testing = std.testing;
 fn mkfile(dir: Io.Dir, path: []const u8, data: []const u8) !void {
     const io = testing.io;
     if (std.fs.path.dirname(path)) |d| try dir.createDirPath(io, d);
-    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = .fromMode(0o644) } });
+    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = fmode.from(0o644) } });
 }
 
 /// The files in a tar, by name.

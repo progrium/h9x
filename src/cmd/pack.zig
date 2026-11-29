@@ -9,6 +9,7 @@
 //! Owned by W8, with `--inspect` from W4.
 
 const std = @import("std");
+const fmode = @import("../mode.zig");
 const Io = std.Io;
 const build_options = @import("build_options");
 const cli = @import("../cli.zig");
@@ -220,7 +221,7 @@ fn writeExe(ctx: *cli.Context, tar: Io.File, size: u64, t: types.Target, runner:
     const io = ctx.io;
     const cwd = Io.Dir.cwd();
     const tmp = try tmpName(ctx.arena, io, path);
-    const f = try cwd.createFile(io, tmp, .{ .read = true, .permissions = .fromMode(0o755) });
+    const f = try cwd.createFile(io, tmp, .{ .read = true, .permissions = fmode.from(0o755) });
     var keep = false;
     defer if (!keep) cwd.deleteFile(io, tmp) catch {};
     {
@@ -235,7 +236,7 @@ fn writeExe(ctx: *cli.Context, tar: Io.File, size: u64, t: types.Target, runner:
             return e;
         };
         fw.interface.flush() catch |e| return if (fw.err) |x| x else e;
-        try f.setPermissions(io, .fromMode(0o755));
+        try f.setPermissions(io, fmode.from(0o755));
     }
     // Its digest, for SHA256SUMS, read back.
     var h = std.crypto.hash.sha2.Sha256.init(.{});

@@ -9,6 +9,7 @@
 //! `prune` can tell what hasn't been used in a while.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -266,7 +267,7 @@ fn makeWritable(io: Io, p: []const u8) !void {
     const cwd = Dir.cwd();
     const st = cwd.statFile(io, p, .{ .follow_symlinks = false }) catch return;
     if (st.kind != .directory) return;
-    const rwx: std.Io.File.Permissions = .fromMode(0o700);
+    const rwx: std.Io.File.Permissions = fmode.from(0o700);
     cwd.setFilePermissions(io, p, rwx, .{}) catch {};
     var d = cwd.openDir(io, p, .{ .iterate = true, .follow_symlinks = false }) catch return;
     defer d.close(io);
@@ -477,7 +478,7 @@ test "cache prune --unused removes only what no build names [prototype]" {
     try c.age("builds/old", now, 40 * day);
     // Read-only directories, as Go's module cache leaves them.
     try c.add("dl/ro/sub", 5, now, 50 * day);
-    try c.tmp.dir.setFilePermissions(io, "dl/ro/sub", .fromMode(0o555), .{});
+    try c.tmp.dir.setFilePermissions(io, "dl/ro/sub", fmode.from(0o555), .{});
     try c.age("dl/ro", now, 50 * day);
 
     const dry = try prune(ar, io, c.path, now, 30 * day, true);

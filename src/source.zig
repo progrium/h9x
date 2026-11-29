@@ -258,7 +258,7 @@ pub fn hashDir(
             .directory => try w.enter(io, e),
             .sym_link => {
                 const n = try e.dir.readLink(io, e.basename, &buf);
-                try items.append(arena, .{ .rel = rel, .line = try std.fmt.allocPrint(arena, "l {s} {s}\n", .{ buf[0..n], rel }), .known = null });
+                try items.append(arena, .{ .rel = rel, .line = try std.fmt.allocPrint(arena, "l {s} {s}\n", .{ try fmode.slashes(arena, buf[0..n]), rel }), .known = null });
             },
             .file => {
                 const st = try e.dir.statFile(io, e.basename, .{ .follow_symlinks = false });

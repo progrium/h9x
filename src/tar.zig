@@ -347,7 +347,9 @@ pub const Tree = struct {
                 .sym_link => blk: {
                     var buf: [Io.Dir.max_path_bytes]u8 = undefined;
                     const len = try dir.readLink(io, path.items, &buf);
-                    break :blk .{ .kind = .symlink, .mode = 0o777, .target = try t.arena.dupe(u8, buf[0..len]) };
+                    // A guest's link on a Windows host reads back with `\`
+                    // (`usr\lib`); the layer has the target as Linux wrote it.
+                    break :blk .{ .kind = .symlink, .mode = 0o777, .target = try fmode.slashes(t.arena, try t.arena.dupe(u8, buf[0..len])) };
                 },
                 .named_pipe => .{ .kind = .fifo, .mode = mode },
                 // A device or socket has no place in a layer h9 makes.

@@ -532,7 +532,9 @@ test "export --oci writes the same digest twice, and its layers match the run's 
     const x = try std.fs.path.join(arena, &.{ dir, "node-oci" });
     try (try run(&.{ "rm", "-rf", x }, .{})).ok();
     try Io.Dir.cwd().createDirPath(std.testing.io, x);
-    try (try run(&.{ "tar", "-xf", a, "-C", x }, .{})).ok();
+    // Names relative to the directory: GNU tar reads `C:\...` as a remote
+    // host's file.
+    try (try run(&.{ "tar", "-xf", std.fs.path.basename(a), "-C", std.fs.path.basename(x) }, .{ .cwd = dir })).ok();
     const index = try std.json.parseFromSliceLeaky(std.json.Value, arena, try Io.Dir.cwd().readFileAlloc(std.testing.io, try std.fs.path.join(arena, &.{ x, "index.json" }), arena, .limited(1 << 20)), .{});
     const mdigest = str(index.object.get("manifests").?.array.items[0], "digest");
     const manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, try Io.Dir.cwd().readFileAlloc(std.testing.io, try std.fs.path.join(arena, &.{ x, "blobs", "sha256", mdigest["sha256:".len..] }), arena, .limited(1 << 20)), .{});

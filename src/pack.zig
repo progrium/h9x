@@ -19,6 +19,7 @@
 //! `--runner`, is in runners.zig and cmd/pack.zig.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -331,7 +332,7 @@ pub fn extract(gpa: Allocator, io: Io, file: Io.File, p: Opened, dest: Io.Dir) !
             },
             .file => {
                 if (e.offset + e.size > p.len) return error.BadIndex;
-                const f = try dest.createFile(io, e.path, .{ .exclusive = true, .permissions = .fromMode(@intCast(e.mode & 0o777)) });
+                const f = try dest.createFile(io, e.path, .{ .exclusive = true, .permissions = fmode.from(@intCast(e.mode & 0o777)) });
                 defer f.close(io);
                 var off: u64 = 0;
                 while (off < e.size) {
@@ -341,7 +342,7 @@ pub fn extract(gpa: Allocator, io: Io, file: Io.File, p: Opened, dest: Io.Dir) !
                     off += n;
                 }
                 // The mode as given, past the umask.
-                try f.setPermissions(io, .fromMode(@intCast(e.mode & 0o777)));
+                try f.setPermissions(io, fmode.from(@intCast(e.mode & 0o777)));
             },
             .symlink => try dest.symLink(io, e.target, e.path, .{}),
             else => {},
@@ -351,7 +352,7 @@ pub fn extract(gpa: Allocator, io: Io, file: Io.File, p: Opened, dest: Io.Dir) !
     while (i > 0) {
         i -= 1;
         const d = dirs.items[i];
-        dest.setFilePermissions(io, d.path, .fromMode(@intCast(d.mode & 0o777)), .{}) catch {};
+        dest.setFilePermissions(io, d.path, fmode.from(@intCast(d.mode & 0o777)), .{}) catch {};
     }
 }
 
@@ -417,8 +418,8 @@ const testing = std.testing;
 fn mkfile(dir: Io.Dir, path: []const u8, data: []const u8, mode: std.posix.mode_t) !void {
     const io = testing.io;
     if (std.fs.path.dirname(path)) |d| try dir.createDirPath(io, d);
-    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = .fromMode(mode) } });
-    try dir.setFilePermissions(io, path, .fromMode(mode), .{});
+    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = fmode.from(mode) } });
+    try dir.setFilePermissions(io, path, fmode.from(mode), .{});
 }
 
 /// A hand-made build: a base root, a deps layer, and an app layer whiting
@@ -551,7 +552,7 @@ test "extract writes the tree" {
 
     try testing.expectEqualStrings("#!/bin/sh\necho hello\n", try out.readFileAlloc(io, "bin/hello", arena, .unlimited));
     const st = try out.statFile(io, "bin/hello", .{});
-    try testing.expectEqual(@as(u32, 0o755), @as(u32, @intCast(st.permissions.toMode() & 0o777)));
+    try testing.expectEqual(@as(u32, 0o755), @as(u32, @intCast(fmode.of(st.permissions) & 0o777)));
     var lbuf: [64]u8 = undefined;
     try testing.expectEqualStrings("hello", lbuf[0..try out.readLink(io, "bin/hi", &lbuf)]);
     try testing.expectError(error.FileNotFound, out.statFile(io, "etc/motd", .{}));

@@ -25,6 +25,7 @@
 //! Owned by W3.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const index = @import("index.zig");
@@ -339,7 +340,7 @@ pub const Tree = struct {
             try path.appendSlice(t.arena, name);
 
             const st = try dir.statFile(io, path.items, .{ .follow_symlinks = false });
-            const mode: u32 = @intCast(st.permissions.toMode() & 0o7777);
+            const mode: u32 = @intCast(fmode.of(st.permissions) & 0o7777);
             const meta: Meta = switch (st.kind) {
                 .file => .{ .kind = .file, .mode = mode, .size = st.size },
                 .directory => .{ .kind = .dir, .mode = mode },
@@ -497,7 +498,7 @@ fn listing(gpa: Allocator, bytes: []const u8) ![]u8 {
 fn mkfile(dir: Io.Dir, path: []const u8, data: []const u8) !void {
     const io = testing.io;
     if (std.fs.path.dirname(path)) |d| try dir.createDirPath(io, d);
-    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = .fromMode(0o644) } });
+    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = fmode.from(0o644) } });
 }
 
 test "a layer is written sorted, with whiteouts kept" {
@@ -510,7 +511,7 @@ test "a layer is written sorted, with whiteouts kept" {
     try mkfile(tmp.dir, "b/.wh.gone", "");
     try tmp.dir.symLink(io, "a.txt", "link", .{});
     var b = try tmp.dir.openDir(io, "b", .{ .iterate = true });
-    try b.setPermissions(io, .fromMode(0o750));
+    try b.setPermissions(io, fmode.from(0o750));
     b.close(io);
 
     var out: Io.Writer.Allocating = .init(testing.allocator);
@@ -546,8 +547,8 @@ test "the same tree makes the same bytes" {
     defer x.close(io);
     var y = try tmp.dir.openDir(io, "y", .{ .iterate = true });
     defer y.close(io);
-    try x.setPermissions(io, .fromMode(0o755));
-    try y.setPermissions(io, .fromMode(0o755));
+    try x.setPermissions(io, fmode.from(0o755));
+    try y.setPermissions(io, fmode.from(0o755));
 
     var a: Io.Writer.Allocating = .init(testing.allocator);
     defer a.deinit();

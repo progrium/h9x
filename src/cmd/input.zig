@@ -61,14 +61,32 @@ pub fn output(ctx: *cli.Context, source: []const u8) !?Input {
 
 const Built = struct { cfg: config.Config, name: []const u8 };
 
+/// Fails with error.NotInCache if `path`, what the output directory
+/// `dir`'s artifact.json names as `stored`, doesn't exist.
+fn present(ctx: *cli.Context, dir: []const u8, cache_dir: []const u8, what: []const u8, stored: []const u8, path: []const u8) !void {
+    std.Io.Dir.cwd().access(ctx.io, path, .{}) catch |e| switch (e) {
+        error.FileNotFound => {
+            if (std.mem.startsWith(u8, stored, "$cache/"))
+                return ctx.events.failErr(error.NotInCache, "{s}: its {s}, {s}, isn't in the cache, {s}: the cache was pruned, or the build was made with another cache; build it again", .{ dir, what, stored, cache_dir });
+            return ctx.events.failErr(error.NotInCache, "{s}: its {s}, {s}, doesn't exist; build it again", .{ dir, what, path });
+        },
+        else => |x| return x,
+    };
+}
+
 fn fromOutput(ctx: *cli.Context, dir: []const u8, art: types.Artifact, built: ?Built) !Input {
     const arena = ctx.arena;
     const io = ctx.io;
     const cache_dir = try cache.dir(arena, ctx.env);
     const layers = try arena.alloc(types.Layer, art.layers.len);
     for (layers, art.layers) |*o, l| o.* = .{ .name = l.name, .key = l.key, .path = try artifact.resolvePath(arena, dir, cache_dir, l.path) };
-    for (layers) |l| cache.touch(io, l.path);
     const base = try artifact.resolvePath(arena, dir, cache_dir, art.base.path);
+    // A build's base root and runtime are in the cache, which a prune, or
+    // another cache (H9X_CACHE, XDG_CACHE_HOME), may not have. Say so here,
+    // rather than as a machine that can't find its root.
+    try present(ctx, dir, cache_dir, "base root", art.base.path, base);
+    for (layers, art.layers) |l, s| try present(ctx, dir, cache_dir, @tagName(l.name), s.path, l.path);
+    for (layers) |l| cache.touch(io, l.path);
     cache.touch(io, base);
 
     if (built) |b| return .{ .dir = dir, .name = b.name, .art = art, .base = base, .layers = layers, .cfg = b.cfg };

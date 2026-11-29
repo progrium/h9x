@@ -47,6 +47,14 @@ caches() {
 		BUNDLE_USER_CACHE=$C/bundle COMPOSER_CACHE_DIR=$C/composer \
 		ZIG_GLOBAL_CACHE_DIR=$C/zig HEX_HOME=$C/hex MIX_HOME=$C/mix \
 		REBAR_CACHE_DIR=$C/rebar NUGET_PACKAGES=$C/nuget
+	# h9 has no inotify (ENOSYS): Gradle's daemon dies silently when it
+	# starts watching the file system, so it doesn't watch, and
+	# chokidar (Vite's, Remix's) polls rather than fail on fs.watch.
+	export CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING:-1}
+	case " ${GRADLE_OPTS:-} " in
+	*" -Dorg.gradle.vfs.watch="*) ;;
+	*) export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.vfs.watch=false" ;;
+	esac
 }
 
 # copy SRC DEST: a copy command. SRC is a pattern in the source, and one that
@@ -95,10 +103,15 @@ runtime_path() {
 			case $(readlink "$v") in /*) ;; *) continue ;; esac
 		fi
 		[ -d "$v" ] || continue
+		one=
+		for b in "$v"/*/bin; do [ -d "$b" ] && one=$b; done
 		if [ -d "$v/bin" ]; then
 			bins=$bins$v/bin:
 		elif [ -d "$v/.mise-bins" ]; then
 			bins=$bins$v/.mise-bins:
+		elif [ -n "$one" ]; then
+			# A tarball's own top directory (maven's apache-maven-X/bin).
+			bins=$bins$one:
 		else
 			for d in $(cd "$v" && find . -maxdepth 2 -type f -perm -u+x -exec dirname {} \; | sort -u); do
 				case $d in . ) bins=$bins$v: ;; *) bins=$bins$v/${d#./}: ;; esac
@@ -183,6 +196,19 @@ prebuilt_ruby() {
 	rm -rf "$x" "$d"
 }
 
+# A command's leftovers, such as Gradle's daemon, end with it, as each
+# RUN's container does under BuildKit: otherwise they hold the machine,
+# and the build, open until its timeout. A failed command's too, as this
+# script exits. They're the Linux processes /proc lists other than this
+# one; kill -1 would reach the machine's own processes too.
+leftovers() {
+	for p in /proc/[0-9]*; do
+		p=${p#/proc/}
+		case $p in $$ | 1 | $PPID) ;; *) kill -9 "$p" 2>/dev/null || true ;; esac
+	done
+}
+trap leftovers EXIT
+
 mkdir -p /app
 while read -r i l name; do
 	case $layer:$l in
@@ -242,6 +268,7 @@ EOF
 				log "  $(echo "$c" | jq -r '.customName // .cmd')"
 				case $cmd in "mise install"*) prebuilt_erlang; prebuilt_ruby ;; esac
 				(cd /app && sh -c "$cmd") </dev/null
+				leftovers
 			elif echo "$c" | jq -e 'has("image")' >/dev/null; then
 				log "  skipping a copy from $(echo "$c" | jq -r .image): h9x doesn't fetch images"
 			elif echo "$c" | jq -e 'has("src")' >/dev/null; then

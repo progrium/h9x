@@ -165,6 +165,8 @@ The defaults per phase:
 | run, untrusted | Base root and run layers read-only; nothing from the host; writes to a discarded overlay | `disable`, unless `--net` or `--listen` | `memory 1G`, `timeout 10m` |
 | shell | Builder root, runtime and deps layers; the source at `/app`; a scratch layer `up` | `enable` | `memory 4G` |
 
+A machine gets one vCPU per 512M of its memory, up to the host's count (8 for a build), since a guest sizes its worker pools by the CPUs it sees.
+
 Each phase that reaches registries has an allowlist: the plan's ecosystems' registries for build and shell, the version hosts for plan, Wolfi's for root, and the source's host for fetch. Until h9 matches host names for a Linux guest that does its own DNS, those phases run with no allowlist (`policy.open_builds`), and `--print` shows none.
 
 Secrets, from `build.secrets` or `--secret NAME`, are read from the host's environment and reach build steps only, as `env` lines. They're never in a layer's key, `plan.json`, `env`, `artifact.json`, or `--print`'s output, which shows `env NAME=…`.

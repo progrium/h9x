@@ -12,7 +12,9 @@
 //!                      case builds, rather than all fourteen.
 //!   H9X_CACHE, H9X_BACKEND, H9X_RAILPACK, HTTPS_PROXY, SSL_CERT_FILE,
 //!   and mise's switches, passed to h9x as they are, so a warm cache is
-//!   reused. Builds should run on a hypervisor or the sud engine.
+//!   reused. Builds should run on a hypervisor or the sud engine; on
+//!   hcpu, the emulator, the cases give builds a longer timeout
+//!   (emulated_build_timeout).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -67,10 +69,36 @@ fn hostEnv() !std.process.Environ.Map {
     return std.testing.environ.createMap(arena);
 }
 
+/// The build timeout on the emulator. A build's 30m is for a hypervisor:
+/// on hcpu, LLVM's code generation runs on one vCPU about 20 times slower,
+/// so on an M4 the zig example's `zig build --release=safe` (4m on HVF)
+/// took 88m and rust-rocket's `cargo build --release` took 58m.
+const emulated_build_timeout = "3h";
+
+/// With `H9X_BACKEND=hcpu`, a user config (XDG_CONFIG_HOME) of the work
+/// directory's that raises the build's timeout; null otherwise.
+fn emulatedConfigHome(env: *const std.process.Environ.Map) !?[]const u8 {
+    const S = struct {
+        var dir: ?[]const u8 = null;
+    };
+    if (S.dir) |d| return d;
+    const be = env.get("H9X_BACKEND") orelse return null;
+    if (!std.mem.eql(u8, be, "hcpu")) return null;
+    const dir = try std.fs.path.join(arena, &.{ work(), "hcpu-config" });
+    try Io.Dir.cwd().createDirPath(std.testing.io, try std.fs.path.join(arena, &.{ dir, "h9x" }));
+    try Io.Dir.cwd().writeFile(std.testing.io, .{
+        .sub_path = try std.fs.path.join(arena, &.{ dir, "h9x", "config.toml" }),
+        .data = "[build]\ntimeout = \"" ++ emulated_build_timeout ++ "\"\n",
+    });
+    S.dir = dir;
+    return dir;
+}
+
 /// Runs `argv`, the first of which may be "h9x", with stdin empty.
 fn run(argv: []const []const u8, r: Run) !Result {
     const io = std.testing.io;
     var env: std.process.Environ.Map = if (r.clean) .init(arena) else try hostEnv();
+    if (!r.clean) if (try emulatedConfigHome(&env)) |d| try env.put("XDG_CONFIG_HOME", d);
     for (r.env) |kv| try env.put(kv[0], kv[1]);
     var full: std.ArrayList([]const u8) = .empty;
     // Absolute, so a case can run it from another directory.

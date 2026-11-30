@@ -25,6 +25,7 @@
 //! Owned by W3.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const index = @import("index.zig");
@@ -339,14 +340,16 @@ pub const Tree = struct {
             try path.appendSlice(t.arena, name);
 
             const st = try dir.statFile(io, path.items, .{ .follow_symlinks = false });
-            const mode: u32 = @intCast(st.permissions.toMode() & 0o7777);
+            const mode: u32 = @intCast(fmode.of(st.permissions) & 0o7777);
             const meta: Meta = switch (st.kind) {
                 .file => .{ .kind = .file, .mode = mode, .size = st.size },
                 .directory => .{ .kind = .dir, .mode = mode },
                 .sym_link => blk: {
                     var buf: [Io.Dir.max_path_bytes]u8 = undefined;
                     const len = try dir.readLink(io, path.items, &buf);
-                    break :blk .{ .kind = .symlink, .mode = 0o777, .target = try t.arena.dupe(u8, buf[0..len]) };
+                    // A guest's link on a Windows host reads back with `\`
+                    // (`usr\lib`); the layer has the target as Linux wrote it.
+                    break :blk .{ .kind = .symlink, .mode = 0o777, .target = try fmode.slashes(t.arena, try t.arena.dupe(u8, buf[0..len])) };
                 },
                 .named_pipe => .{ .kind = .fifo, .mode = mode },
                 // A device or socket has no place in a layer h9 makes.
@@ -497,7 +500,7 @@ fn listing(gpa: Allocator, bytes: []const u8) ![]u8 {
 fn mkfile(dir: Io.Dir, path: []const u8, data: []const u8) !void {
     const io = testing.io;
     if (std.fs.path.dirname(path)) |d| try dir.createDirPath(io, d);
-    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = .fromMode(0o644) } });
+    try dir.writeFile(io, .{ .sub_path = path, .data = data, .flags = .{ .permissions = fmode.from(0o644) } });
 }
 
 test "a layer is written sorted, with whiteouts kept" {
@@ -510,7 +513,7 @@ test "a layer is written sorted, with whiteouts kept" {
     try mkfile(tmp.dir, "b/.wh.gone", "");
     try tmp.dir.symLink(io, "a.txt", "link", .{});
     var b = try tmp.dir.openDir(io, "b", .{ .iterate = true });
-    try b.setPermissions(io, .fromMode(0o750));
+    try fmode.setOn(io, b, 0o750);
     b.close(io);
 
     var out: Io.Writer.Allocating = .init(testing.allocator);
@@ -520,12 +523,21 @@ test "a layer is written sorted, with whiteouts kept" {
 
     const got = try listing(testing.allocator, out.written());
     defer testing.allocator.free(got);
-    try testing.expectEqualStrings(
+    // Windows keeps no mode, and a file there reads as h9 shows it a guest.
+    try testing.expectEqualStrings(if (fmode.kept)
         \\file 644 a.txt [hello]
         \\directory 750 b/
         \\file 644 b/.wh.gone []
         \\file 644 b/a [a]
         \\file 644 b/z [z]
+        \\sym_link 777 link -> a.txt
+        \\
+    else
+        \\file 700 a.txt [hello]
+        \\directory 700 b/
+        \\file 700 b/.wh.gone []
+        \\file 700 b/a [a]
+        \\file 700 b/z [z]
         \\sym_link 777 link -> a.txt
         \\
     , got);
@@ -546,8 +558,8 @@ test "the same tree makes the same bytes" {
     defer x.close(io);
     var y = try tmp.dir.openDir(io, "y", .{ .iterate = true });
     defer y.close(io);
-    try x.setPermissions(io, .fromMode(0o755));
-    try y.setPermissions(io, .fromMode(0o755));
+    try fmode.setOn(io, x, 0o755);
+    try fmode.setOn(io, y, 0o755);
 
     var a: Io.Writer.Allocating = .init(testing.allocator);
     defer a.deinit();

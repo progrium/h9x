@@ -495,13 +495,17 @@ pub fn make(e: Env, boot: Bootstrap, kind: types.Root.Kind, packages: []const []
         cache.removeTree(io, tmp) catch {};
         return error.RootFailed;
     }
-    var bin = try cwd.openDir(io, try std.fs.path.join(a, &.{ tmp, "usr", "bin" }), .{});
-    defer bin.close(io);
-    var it = std.mem.tokenizeAny(u8, list.written(), " \r\n\t");
-    while (it.next()) |applet| {
-        if (std.mem.indexOfScalar(u8, applet, '/') != null) continue;
-        if (bin.statFile(io, applet, .{ .follow_symlinks = false })) |_| continue else |_| {}
-        try bin.symLink(io, "busybox", applet, .{});
+    {
+        // Closed before the rename below: Windows refuses to rename a
+        // directory with a handle open beneath it (AccessDenied).
+        var bin = try cwd.openDir(io, try std.fs.path.join(a, &.{ tmp, "usr", "bin" }), .{});
+        defer bin.close(io);
+        var it = std.mem.tokenizeAny(u8, list.written(), " \r\n\t");
+        while (it.next()) |applet| {
+            if (std.mem.indexOfScalar(u8, applet, '/') != null) continue;
+            if (bin.statFile(io, applet, .{ .follow_symlinks = false })) |_| continue else |_| {}
+            try bin.symLink(io, "busybox", applet, .{});
+        }
     }
 
     // /app, where the run starts, and mount points for the guest scripts'

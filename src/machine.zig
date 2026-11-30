@@ -12,6 +12,7 @@
 
 const std = @import("std");
 const h9 = @import("h9");
+const builtin = @import("builtin");
 
 pub const Options = h9.Machine.Options;
 pub const Stdio = h9.Machine.Stdio;
@@ -96,8 +97,13 @@ pub const Host = struct {
             try env.append(arena, .{ .name = "NODE_USE_ENV_PROXY", .value = "1" });
         }
         var mounts: std.ArrayList(h9.Machine.Mount) = .empty;
-        try mounts.appendSlice(arena, opts.mounts);
-        if (h.ca_dir) |d| {
+        for (opts.mounts) |m| {
+            var k = m;
+            if (k.kind == .dir) k.src = try kernPath(arena, k.src);
+            try mounts.append(arena, k);
+        }
+        if (h.ca_dir) |host_d| {
+            const d = try kernPath(arena, host_d);
             try mounts.append(arena, .{ .kind = .dir, .src = d, .dst = "#L" ++ guest_ca_dir, .access = .ro });
             try mounts.append(arena, .{ .kind = .dir, .src = d, .dst = "#L" ++ system_ca_dir, .access = .ro });
             for ([_][]const u8{ "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO" }) |n|
@@ -105,9 +111,38 @@ pub const Host = struct {
         }
         o.env = env.items;
         o.mounts = mounts.items;
+        if (o.cwd) |c| o.cwd = try kernPath(arena, c);
         return o;
     }
 };
+
+/// A host directory as h9 takes one for a dir mount or the cwd: unchanged
+/// on POSIX, and `/C:/a/b` for `C:\a\b` on Windows (hyper9's
+/// docs/embedding.md, "Rules for embedders", and `kernPath` in its
+/// src/main.zig). A path already in that form is left as it is.
+pub fn kernPath(arena: std.mem.Allocator, p: []const u8) error{OutOfMemory}![]const u8 {
+    if (builtin.os.tag != .windows) return p;
+    if (p.len < 2 or p[1] != ':') return p;
+    const out = try arena.alloc(u8, p.len + 1);
+    out[0] = '/';
+    for (p, out[1..]) |c, *o| o.* = if (c == '\\') '/' else c;
+    out[1] = std.ascii.toUpper(out[1]);
+    // "C:/" is "/C:".
+    return if (out.len == 4 and out[3] == '/') out[0..3] else out;
+}
+
+test kernPath {
+    var a: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer a.deinit();
+    const ar = a.allocator();
+    if (builtin.os.tag == .windows) {
+        try std.testing.expectEqualStrings("/C:/Users/me/x", try kernPath(ar, "c:\\Users\\me/x"));
+        try std.testing.expectEqualStrings("/C:", try kernPath(ar, "C:\\"));
+        try std.testing.expectEqualStrings("/C:/a", try kernPath(ar, "/C:/a"));
+    } else {
+        try std.testing.expectEqualStrings("/home/me", try kernPath(ar, "/home/me"));
+    }
+}
 
 /// h9 doesn't export `Machine.run`'s error set by name, so it's taken from
 /// the function.

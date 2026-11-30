@@ -101,7 +101,7 @@ fn run(init: std.process.Init, arena: std.mem.Allocator, io: Io, env: *const std
             else => |x| return x,
         };
     } else {
-        cwd_dir.setTimestamps(io, root, .{ .modify_timestamp = .now }) catch {};
+        h9x.mode.setTimestamps(io, cwd_dir, root, .{ .modify_timestamp = .now }) catch {};
     }
     // The checked copy's pack.json.
     const json_file = try std.fs.path.join(arena, &.{ root, pack.json_path });
@@ -191,9 +191,9 @@ test cacheDir {
     var env: std.process.Environ.Map = .init(std.testing.allocator);
     defer env.deinit();
     try env.put("HOME", "/home/me");
-    try std.testing.expectEqualStrings("/home/me/.cache/h9x", try cacheDir(a.allocator(), &env));
+    try std.testing.expectEqualStrings("/home/me/.cache/h9x", try h9x.mode.slashes(a.allocator(), try cacheDir(a.allocator(), &env)));
     try env.put("XDG_CACHE_HOME", "/x");
-    try std.testing.expectEqualStrings("/x/h9x", try cacheDir(a.allocator(), &env));
+    try std.testing.expectEqualStrings("/x/h9x", try h9x.mode.slashes(a.allocator(), try cacheDir(a.allocator(), &env)));
 }
 
 test {

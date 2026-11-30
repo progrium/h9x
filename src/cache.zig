@@ -9,6 +9,7 @@
 //! `prune` can tell what hasn't been used in a while.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -48,7 +49,7 @@ pub fn path(arena: std.mem.Allocator, cache_dir: []const u8, kind: Kind, name: [
 /// Marks an entry used now, by setting its mtime. Best effort: an entry
 /// that can't be touched is only pruned sooner.
 pub fn touch(io: Io, entry_path: []const u8) void {
-    Dir.cwd().setTimestamps(io, entry_path, .{
+    fmode.setTimestamps(io, Dir.cwd(), entry_path, .{
         .follow_symlinks = false,
         .modify_timestamp = .now,
     }) catch {};
@@ -90,7 +91,7 @@ pub fn list(arena: std.mem.Allocator, io: Io, cache_dir: []const u8) ![]Entry {
         for (subs.items) |s| try listDir(arena, io, kind, try std.fs.path.join(arena, &.{ kdir, s }), s, &out);
     }
     const named = try namedPaths(arena, io, cache_dir, out.items, null);
-    for (out.items) |*e| e.named = named.contains(e.path);
+    for (out.items) |*e| e.named = named.contains(try fmode.slashes(arena, e.path));
     return out.items;
 }
 
@@ -110,7 +111,8 @@ fn listDir(arena: std.mem.Allocator, io: Io, kind: Kind, d_path: []const u8, pre
         const p = try std.fs.path.join(arena, &.{ d_path, n });
         try out.append(arena, .{
             .kind = kind,
-            .name = if (prefix.len == 0) n else try std.fs.path.join(arena, &.{ prefix, n }),
+            // `tree/HASH` with `/` on every host, as `cache ls` shows it.
+            .name = if (prefix.len == 0) n else try std.fmt.allocPrint(arena, "{s}/{s}", .{ prefix, n }),
             .path = p,
             .size = if (st.kind == .directory) try treeSize(arena, io, d, n) else st.size,
             .used = st.mtime,
@@ -177,12 +179,15 @@ pub fn artifactPaths(arena: std.mem.Allocator, text: []const u8) error{OutOfMemo
 
 /// A named path as an entry's path: `$cache/` is the cache directory, and
 /// anything below an entry is that entry (a layer's `fs/`, say).
-fn resolveNamed(arena: std.mem.Allocator, cache_dir: []const u8, p: []const u8) error{OutOfMemory}![]const u8 {
+/// It has `/` between its parts on every host, as `named` does: on
+/// Windows an entry's path has `\` and a named one `/` as well.
+fn resolveNamed(arena: std.mem.Allocator, cache_dir_host: []const u8, p: []const u8) error{OutOfMemory}![]const u8 {
     const prefix = "$cache/";
-    const full = if (std.mem.startsWith(u8, p, prefix))
+    const cache_dir = try fmode.slashes(arena, cache_dir_host);
+    const full = try fmode.slashes(arena, if (std.mem.startsWith(u8, p, prefix))
         try std.fs.path.join(arena, &.{ cache_dir, p[prefix.len..] })
     else
-        p;
+        p);
     // CACHE/KIND/NAME[/...] → CACHE/KIND/NAME, a level deeper for sources.
     if (!std.mem.startsWith(u8, full, cache_dir)) return full;
     const rest = std.mem.trimStart(u8, full[cache_dir.len..], "/");
@@ -235,7 +240,7 @@ pub fn prune(
     var freed: u64 = 0;
     for (entries) |e| {
         if (!old(e, cutoff)) continue;
-        if (named.contains(e.path)) {
+        if (named.contains(try fmode.slashes(arena, e.path))) {
             var k = e;
             k.named = true;
             try kept.append(arena, k);
@@ -266,8 +271,7 @@ fn makeWritable(io: Io, p: []const u8) !void {
     const cwd = Dir.cwd();
     const st = cwd.statFile(io, p, .{ .follow_symlinks = false }) catch return;
     if (st.kind != .directory) return;
-    const rwx: std.Io.File.Permissions = .fromMode(0o700);
-    cwd.setFilePermissions(io, p, rwx, .{}) catch {};
+    fmode.setAt(io, cwd, p, 0o700) catch {};
     var d = cwd.openDir(io, p, .{ .iterate = true, .follow_symlinks = false }) catch return;
     defer d.close(io);
     var it = d.iterate();
@@ -358,7 +362,7 @@ test dir {
     defer a.deinit();
     var env: std.process.Environ.Map = .init(a.allocator());
     try env.put("HOME", "/home/me");
-    try std.testing.expectEqualStrings("/home/me/.cache/h9x", try dir(a.allocator(), &env));
+    try std.testing.expectEqualStrings("/home/me/.cache/h9x", try fmode.slashes(a.allocator(), try dir(a.allocator(), &env)));
     try env.put("H9X_CACHE", "/c");
     try std.testing.expectEqualStrings("/c", try dir(a.allocator(), &env));
 }
@@ -434,7 +438,7 @@ pub const TestCache = struct {
     }
 
     pub fn age(t: *TestCache, rel: []const u8, now: Io.Timestamp, age_ns: u64) !void {
-        try t.tmp.dir.setTimestamps(std.testing.io, rel, .{
+        try fmode.setTimestamps(std.testing.io, t.tmp.dir, rel, .{
             .modify_timestamp = .{ .new = .{ .nanoseconds = now.nanoseconds - @as(i96, age_ns) } },
         });
     }
@@ -477,7 +481,7 @@ test "cache prune --unused removes only what no build names [prototype]" {
     try c.age("builds/old", now, 40 * day);
     // Read-only directories, as Go's module cache leaves them.
     try c.add("dl/ro/sub", 5, now, 50 * day);
-    try c.tmp.dir.setFilePermissions(io, "dl/ro/sub", .fromMode(0o555), .{});
+    try fmode.setAt(io, c.tmp.dir, "dl/ro/sub", 0o555);
     try c.age("dl/ro", now, 50 * day);
 
     const dry = try prune(ar, io, c.path, now, 30 * day, true);

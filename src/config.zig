@@ -27,6 +27,7 @@
 //! event saying where and why; both are exit 2.
 
 const std = @import("std");
+const fmode = @import("mode.zig");
 const types = @import("types.zig");
 const cli = @import("cli.zig");
 const toml = @import("toml.zig");
@@ -709,7 +710,7 @@ test "load reads the source's file and the user's" {
     // A bad file is error.Config, naming it.
     try tmp.dir.writeFile(io, .{ .sub_path = "app/h9x.toml", .data = "[build]\nnope = 1\n" });
     try testing.expectError(error.Config, loadFrom(ar, io, &env, try std.fs.path.join(ar, &.{ root, "app" }), &diag));
-    try testing.expect(std.mem.endsWith(u8, diag.path, "app/h9x.toml"));
+    try testing.expect(std.mem.endsWith(u8, try fmode.slashes(ar, diag.path), "app/h9x.toml"));
 }
 
 fn testConfig(ar: std.mem.Allocator, user: ?[]const u8, source: ?[]const u8, env: *const std.process.Environ.Map) !Config {

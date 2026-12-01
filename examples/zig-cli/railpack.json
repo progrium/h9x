@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "deploy": {
+    "startCommand": "./zig-out/bin/wordfreq --sample"
+  }
+}

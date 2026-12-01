@@ -1,0 +1,8 @@
+.{
+    .name = .wordfreq,
+    .version = "0.1.0",
+    .fingerprint = 0xe2a1cc02d011edf0, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
+}

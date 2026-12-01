@@ -9,7 +9,8 @@
 //!   H9X_EXAMPLES       Railpack's examples directory. Without it, Railpack
 //!                      is cloned at the pinned tag into the build's cache.
 //!   H9X_EXAMPLES_ONLY  A comma-separated list of the examples the first
-//!                      case builds, rather than all fourteen.
+//!                      two cases build, Railpack's and this repository's
+//!                      own (examples/), rather than all of them.
 //!   H9X_CACHE, H9X_BACKEND, H9X_RAILPACK, HTTPS_PROXY, SSL_CERT_FILE,
 //!   and mise's switches, passed to h9x as they are, so a warm cache is
 //!   reused. Builds should run on a hypervisor or the sud engine; on
@@ -127,6 +128,14 @@ fn examples() ![]const u8 {
     return ex;
 }
 
+/// Where an example is: this repository's examples directory for one of
+/// its own (own_examples_table), Railpack's otherwise.
+fn exampleDir(name: []const u8) ![]const u8 {
+    for (own_examples_table) |ex| if (std.mem.eql(u8, ex[0], name))
+        return Io.Dir.cwd().realPathFileAlloc(std.testing.io, try std.fs.path.join(arena, &.{ "examples", name }), arena);
+    return std.fs.path.join(arena, &.{ try examples(), name });
+}
+
 /// A fresh copy of an example, in a directory of its own under the work
 /// directory: `WORK/TAG/NAME`.
 fn copy(name: []const u8, tag: []const u8) ![]const u8 {
@@ -136,7 +145,7 @@ fn copy(name: []const u8, tag: []const u8) ![]const u8 {
     _ = try run(&.{ "chmod", "-R", "u+w", parent }, .{});
     try (try run(&.{ "rm", "-rf", parent }, .{})).ok();
     try Io.Dir.cwd().createDirPath(std.testing.io, parent);
-    try (try run(&.{ "cp", "-R", try std.fs.path.join(arena, &.{ try examples(), name }), dst }, .{})).ok();
+    try (try run(&.{ "cp", "-R", try exampleDir(name), dst }, .{})).ok();
     return dst;
 }
 
@@ -191,9 +200,12 @@ const Check = union(enum) {
     http: struct { port: u16, path: []const u8 = "/", expect: []const []const u8, env: []const u8 = "" },
 };
 
+/// An example's name, and how it shows it runs.
+const Example = struct { []const u8, Check };
+
 /// Railpack's examples the proof of concept builds, with what each one's
 /// test.json expects.
-const examples_table = [_]struct { []const u8, Check }{
+const examples_table = [_]Example{
     .{ "go-mod", .{ .output = &.{"Hello from Go"} } },
     .{ "node-npm", .{ .output = &.{"hello from Node"} } },
     .{ "node-bun", .{ .output = &.{"hello from Bun"} } },
@@ -208,6 +220,14 @@ const examples_table = [_]struct { []const u8, Check }{
     .{ "zig", .{ .output = &.{"Hello from Zig"} } },
     .{ "dotnet-cli", .{ .output = &.{"Hello from dotnet 6.0.36"} } },
     .{ "dotnet-api", .{ .http = .{ .port = 8080, .path = "/WeatherForecast", .expect = &.{"temperatureC"}, .env = "PORT=8080 " } } },
+};
+
+/// This repository's examples (examples/README.md), with what each prints
+/// or serves.
+const own_examples_table = [_]Example{
+    .{ "go-http", .{ .http = .{ .port = 8080, .path = "/?name=h9x", .expect = &.{"Hello, h9x, from Go!"} } } },
+    .{ "zig-cli", .{ .output = &.{ "Hello from Zig 0.17.1: 21 words, 18 distinct", "      3  on" } } },
+    .{ "python-api", .{ .http = .{ .port = 8000, .expect = &.{"Hello from Python FastAPI!"} } } },
 };
 
 /// Runs a built example and checks what it prints or serves.
@@ -283,8 +303,18 @@ fn built(name: []const u8) ![]const u8 {
 // ---------------------------------------------------------------- cases
 
 test "every example the proof of concept builds also builds and runs [prototype]" {
+    try buildAndCheck(&examples_table);
+}
+
+test "this repository's examples build and run" {
+    try buildAndCheck(&own_examples_table);
+}
+
+/// Builds and checks each of `table`'s examples that H9X_EXAMPLES_ONLY
+/// names, failing after all of them if any failed.
+fn buildAndCheck(table: []const Example) !void {
     var failures: std.ArrayList([]const u8) = .empty;
-    for (examples_table) |ex| {
+    for (table) |ex| {
         if (!try wanted(ex[0])) continue;
         std.debug.print("example {s}\n", .{ex[0]});
         const out = built(ex[0]) catch {

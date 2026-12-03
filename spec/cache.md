@@ -24,7 +24,7 @@ Each kind of entry has a directory, and each entry is a file or directory in it.
 - `sources/tree/HASH` is a source's files: a git commit's tree under the commit, or a tarball's unpacked tree under the tarball's SHA-256. A tree is written once and never changed, so a build of the same commit reads the tree that's there and fetches nothing.
 - `sources/dirs/KEY` is a directory source's file list, keyed by its path: each file's size, mtime, and SHA-256. The next build of that directory reads only the files whose size or mtime changed.
 
-`sources/tmp/` holds a tarball while it's fetched, and `ca/` holds a copy of `SSL_CERT_FILE` that machines mount. Neither is an entry. Names that start with `.` are entries being made, which a build that fails part way can leave behind; `prune` removes them once they're old enough.
+`sources/tmp/` holds a tarball while it's fetched, and `ca/` holds the CA bundles machines mount, each a root's own roots with the host's added, named by a hash of what it was made from. Neither is an entry. Names that start with `.` are entries being made, which a build that fails part way can leave behind; `prune` removes them once they're old enough.
 
 ## Last use
 

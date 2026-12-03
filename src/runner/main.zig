@@ -10,7 +10,7 @@
 //! digest, layers, and policy, and `shell` opens a shell in it, unless the
 //! pack was made with `--no-debug`. `H9X_PACK_NET` narrows the sealed
 //! `net`; nothing widens it. As `h9x` does, it takes `H9X_BACKEND`, and
-//! passes the host's proxy and `SSL_CERT_FILE` into the guest.
+//! passes the host's proxy and CA roots into the guest.
 //!
 //! A run that finds `packs/DIGEST` reads pack.json from it, the copy that
 //! was checked, so it neither hashes the pack again nor trusts what's in
@@ -147,7 +147,7 @@ fn run(init: std.process.Init, arena: std.mem.Allocator, io: Io, env: *const std
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.appendSlice(arena, &.{ "/bin/sh", "/" ++ pack.run_path });
     if (args.len > 1) try argv.appendSlice(arena, args[1..]);
-    var m = h9.Machine.init(init.gpa, io, try host.options(arena, opts)) catch |e|
+    var m = h9.Machine.init(init.gpa, io, try host.options(arena, io, opts)) catch |e|
         return fail(err, .setup, "starting a machine: {t}", .{e});
     defer m.deinit();
     const status = m.run(.{ .guest = argv.items[0] }, argv.items) catch |e|

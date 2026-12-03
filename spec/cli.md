@@ -132,7 +132,7 @@ From strongest to weakest: flags, then `H9X_*` variables, then the source's `h9x
 | `H9X_RAILPACK` | A Railpack binary to plan with instead of the pinned release |
 | `H9X_RUBY_COMPILE=1` | Build Ruby from source rather than mise's precompiled builds (jdx/ruby's, fetched by h9x itself for a version mise doesn't find there) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Used for h9x's downloads, and `HTTPS_PROXY` is passed into build machines, whose allowlist then includes it |
-| `SSL_CERT_FILE` | A CA bundle, copied into the cache, passed into machines as `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `GIT_SSL_CAINFO`, and mounted read-only over the root's `/etc/ssl/certs` for programs that ignore those (mise, as Railpack runs it) |
+| `SSL_CERT_FILE` | The host's CA roots, instead of the host's trust store (the macOS keychains, the Windows `ROOT` store, or the Linux system bundle), which is read when it's unset. Every machine gets its root's own bundle with the host's roots added, each once, written to the cache, passed in as `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and `GIT_SSL_CAINFO`, and mounted read-only over the root's `/etc/ssl/certs` for programs that ignore those (mise, as Railpack runs it). With no host roots, the root's bundle is left as it is |
 | `MISE_GITHUB_ATTESTATIONS`, `MISE_AQUA_COSIGN`, `MISE_AQUA_SLSA`, `MISE_AQUA_MINISIGN`, `MISE_AQUA_GITHUB_ATTESTATIONS` | Passed to build machines when set |
 
 `H9` and `H9_FLAGS`, from the proof of concept, and `H9BUILD_*`, from h9x's earlier name, are ignored with a warning. Machines never see the host's environment otherwise.

@@ -123,7 +123,7 @@ pub fn interactiveWith(ctx: *cli.Context, host: machine.Host, p: types.Policy, h
     };
     defer err_w.flush() catch {};
 
-    var m = h9.Machine.init(ctx.gpa, io, try host.options(a, o)) catch |e| {
+    var m = h9.Machine.init(ctx.gpa, io, try host.options(a, io, o)) catch |e| {
         ctx.events.log("{t}: starting a machine: {t}", .{ p.phase, e });
         return error.MachineFailed;
     };

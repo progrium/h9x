@@ -106,7 +106,7 @@ The runner:
 4. Makes the machine's policy: the extracted tree read-only on `#L`, then the sealed policy with its relative mounts resolved. `H9X_PACK_NET=none|outbound|enable` narrows `net`, and one that would widen it is exit 2. Writes go to an overlay that's discarded at exit.
 5. Runs `/bin/sh /.h9x/run ARGS...`, ARGS being its own arguments, and exits with the program's status as h9 maps it. With `H9X_PACK=shell` (and `debug`), it runs a shell instead.
 
-`H9X_PACK` is the only variable the runner reads for itself, with `H9X_PACK_NET`. As every machine h9x starts, it also takes `H9X_BACKEND` and passes `HTTPS_PROXY` and `SSL_CERT_FILE` into the guest. The guest sees no other host variable.
+`H9X_PACK` is the only variable the runner reads for itself, with `H9X_PACK_NET`. As every machine h9x starts, it also takes `H9X_BACKEND` passes `HTTPS_PROXY` into the guest, and adds the host's CA roots (`SSL_CERT_FILE`, or the host's trust store) to the guest's bundle. The guest sees no other host variable.
 
 ## OCI images
 

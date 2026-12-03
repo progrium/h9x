@@ -1,12 +1,12 @@
 ---
 slug: host-ca
 title: Host CA roots in every machine
-status: draft
+status: implemented
 created: 2026-12-03
 authors: [progrium]
 depends: [prototype]
 areas: [sandbox, cache, pack]
-branch: [claude/project-thread-zjic8b]
+branch: [main]
 ---
 
 # Proposal: Host CA roots in every machine
@@ -51,14 +51,14 @@ h9x reads files from the root's layers on the host, and a layer an untrusted bui
 
 ## Done criteria
 
-- [ ] `test "the host's trust store reads as PEM"`: on Linux, the system bundle's roots come back as PEM.
-- [ ] `test "a machine's CA bundle is its root's with the host's roots added"`: the bundle holds the root's roots, then a build layer's, then the host's, each once, under all three names; the same inputs give the same directory; a root with no bundle gets the host's roots alone; and no host roots means no bundle.
-- [ ] `test "Merge keeps each certificate once and drops other text"`.
-- [ ] `test "a root's bundle that's a symlink isn't read"`.
-- [ ] `test "Host.options adds the proxy and CA"` still passes.
-- [ ] Behind a TLS-intercepting proxy whose root is in the host's system bundle, with `SSL_CERT_FILE` unset, `h9x run` of an example reaches an HTTPS site, and the guest's bundle holds the root's roots and the proxy's.
-- [ ] With `SSL_CERT_FILE` holding only the proxy's root, the guest's bundle holds the root's roots and the proxy's.
-- [ ] spec/cli.md, spec/cache.md, and spec/pack.md describe it.
+- [x] `test "the host's trust store reads as PEM"`: on Linux, the system bundle's roots come back as PEM.
+- [x] `test "a machine's CA bundle is its root's with the host's roots added"`: the bundle holds the root's roots, then a build layer's, then the host's, each once, under all three names; the same inputs give the same directory; a root with no bundle gets the host's roots alone; and no host roots means no bundle.
+- [x] `test "Merge keeps each certificate once and drops other text"`.
+- [x] `test "a root's bundle that's a symlink isn't read"`.
+- [x] `test "Host.options adds the proxy and CA"` still passes.
+- [x] Behind a TLS-intercepting proxy whose root is in the host's system bundle, with `SSL_CERT_FILE` unset, `h9x shell` on an example reaches both an intercepted HTTPS site and one the proxy passes through, and the guest's bundle holds the root's roots and the proxy's.
+- [x] With `SSL_CERT_FILE` holding only the proxy's root, the guest's bundle holds the root's roots and the proxy's, and a site the proxy passes through still verifies.
+- [x] spec/cli.md, spec/cache.md, and spec/pack.md describe it.
 
 ## Implementation
 
